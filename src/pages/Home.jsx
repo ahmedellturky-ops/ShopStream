@@ -4,6 +4,7 @@ import TopCategories from "../components/TopCategories";
 import FeaturedProducts from "../components/FeaturedProducts";
 import DealsSection from "../components/DealsSection";
 import CTA from "../components/CTA";
+import RecentlyViewed from "../components/RecentlyViewed";
 
 import "../styles/Home.scss";
 
@@ -15,6 +16,7 @@ export default function Home() {
             <TopCategories />
             <FeaturedProducts />
             <DealsSection />
+            <RecentlyViewed />
             <CTA />
         </main>
     );

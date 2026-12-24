@@ -169,8 +169,9 @@ html[data-theme="dark"] .featured-tabs button.active {
         min-width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: var(--text-primary);
-        color: var(--surface);
+        background: var(--hot-grad);
+        color: #fff;
+        box-shadow: 0 8px 18px color-mix(in srgb, var(--hot) 32%, transparent);
         font-size: 17px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;

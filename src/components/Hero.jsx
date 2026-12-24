@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FaArrowRight, FaStar, FaTruck, FaShieldAlt } from "react-icons/fa";
+import { FaArrowRight, FaFire, FaStar, FaTruck, FaShieldAlt } from "react-icons/fa";
 
 import heroImg from "../assets/Image/heroImg.png";
 
@@ -29,7 +29,8 @@ export default function Hero() {
                         <FaArrowRight />
                     </Link>
 
-                    <Link to="/deals" className="btn-ghost-ss">
+                    <Link to="/deals" className="btn-ghost-ss hero-deals-btn">
+                        <FaFire />
                         View today's deals
                     </Link>
                 </div>

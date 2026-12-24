@@ -2,10 +2,11 @@ import { memo } from "react";
 import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import toast from "react-hot-toast";
-import { FaHeart, FaRegHeart, FaShoppingCart, FaStar } from "react-icons/fa";
+import { FaEye, FaFire, FaHeart, FaRegHeart, FaShoppingCart, FaStar } from "react-icons/fa";
 
 import { addToCart } from "../store/cartSlice";
 import { toggleWishlist } from "../store/wishlistSlice";
+import { openCartDrawer, openQuickView } from "../store/uiSlice";
 import { formatCategory, formatPrice, originalPrice } from "../utils/format";
 
 import "../styles/ProductCard.scss";
@@ -20,10 +21,11 @@ function ProductCard({ product }) {
     const outOfStock = product.stock !== undefined && product.stock <= 0;
     const before = originalPrice(product);
     const discount = Math.round(product.discountPercentage || 0);
+    const lowStock = !outOfStock && product.stock !== undefined && product.stock <= 10;
 
     function handleAddToCart() {
         dispatch(addToCart({ ...product, quantity: 1 }));
-        toast.success(`${product.title} added to cart`, { id: `cart-${product.id}` });
+        dispatch(openCartDrawer(product.id));
     }
 
     function handleToggleWishlist() {
@@ -60,6 +62,16 @@ function ProductCard({ product }) {
                         height="300"
                     />
                 </Link>
+
+                <button
+                    type="button"
+                    className="quick-view-btn"
+                    onClick={() => dispatch(openQuickView(product))}
+                    aria-label={`Quick view ${product.title}`}
+                >
+                    <FaEye />
+                    Quick view
+                </button>
             </div>
 
             <div className="product-content">
@@ -74,6 +86,13 @@ function ProductCard({ product }) {
                     <span>{Number(product.rating).toFixed(1)}</span>
                     {product.brand && <span className="product-brand">· {product.brand}</span>}
                 </div>
+
+                {lowStock && (
+                    <span className="product-low-stock">
+                        <FaFire />
+                        Only {product.stock} left
+                    </span>
+                )}
 
                 <div className="product-bottom">
                     <div className="product-prices">

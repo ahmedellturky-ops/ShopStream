@@ -67,8 +67,9 @@
     z-index: 1;
     padding: 6px 12px;
     border-radius: 999px;
-    background: #ef4565;
+    background: var(--hot-grad);
     color: #fff;
+    box-shadow: 0 8px 18px color-mix(in srgb, var(--hot) 30%, transparent);
     font-size: 13px;
     font-weight: 800;
 }
@@ -201,10 +202,22 @@
     .discount {
         padding: 4px 10px;
         border-radius: 999px;
-        background: var(--success-soft);
-        color: var(--success);
+        background: var(--hot-soft);
+        color: var(--hot-text);
         font-size: 13px;
         font-weight: 800;
+    }
+}
+
+.buy-now-btn {
+    border: 0 !important;
+    background: var(--hot-grad) !important;
+    color: #fff !important;
+    box-shadow: 0 12px 26px color-mix(in srgb, var(--hot) 32%, transparent);
+
+    &:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
     }
 }
 
@@ -238,8 +251,8 @@
     }
 
     &.low {
-        background: var(--warning-soft);
-        color: var(--warning);
+        background: var(--hot-soft);
+        color: var(--hot-text);
     }
 
     &.out {

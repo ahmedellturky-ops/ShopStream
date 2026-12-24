@@ -6,6 +6,8 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import ScrollToTop from "./components/ScrollToTop";
 import PageLoader from "./components/PageLoader";
+import CartDrawer from "./components/CartDrawer";
+import QuickView from "./components/QuickView";
 import RequireAuth from "./components/RequireAuth";
 import AdminRoute from "./components/admin/AdminRoute";
 import { useTheme } from "./context/useTheme";
@@ -107,6 +109,8 @@ export default function App() {
             </Suspense>
 
             {!isAdminRoute && <Footer />}
+            {!isAdminRoute && <CartDrawer />}
+            {!isAdminRoute && <QuickView />}
         </>
     );
 }

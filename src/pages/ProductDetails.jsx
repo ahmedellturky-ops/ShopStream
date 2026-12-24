@@ -24,6 +24,9 @@ import { formatCategory, formatDate, formatPrice, originalPrice } from "../utils
 
 import PageHeader from "../components/PageHeader";
 import ProductCard from "../components/ProductCard";
+import RecentlyViewed from "../components/RecentlyViewed";
+import { openCartDrawer } from "../store/uiSlice";
+import { addRecentlyViewed } from "../store/recentSlice";
 import ErrorState from "../components/ErrorState";
 import NotFound from "./NotFound";
 
@@ -89,6 +92,7 @@ export default function ProductDetails() {
                 setActiveImage(data.images?.[0] || data.thumbnail);
                 setQuantity(1);
                 setTab("description");
+                dispatch(addRecentlyViewed(data));
                 document.title = `${data.title} — ShopStream`;
             })
             .catch((error) => {
@@ -105,7 +109,7 @@ export default function ProductDetails() {
             active = false;
             document.title = "ShopStream — Modern Electronics Store";
         };
-    }, [id, attempt]);
+    }, [id, attempt, dispatch]);
 
     useEffect(() => {
         if (!product?.category) return;
@@ -167,7 +171,7 @@ export default function ProductDetails() {
         if (goToCart) {
             navigate("/cart");
         } else {
-            toast.success(`${product.title} added to cart`, { id: `cart-${product.id}` });
+            dispatch(openCartDrawer(product.id));
         }
     }
 
@@ -464,6 +468,8 @@ export default function ProductDetails() {
                     </div>
                 </section>
             )}
+
+            <RecentlyViewed excludeId={product.id} className="" />
         </main>
     );
 }

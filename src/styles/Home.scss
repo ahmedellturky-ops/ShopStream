@@ -61,7 +61,7 @@
     }
 
     .hero-highlight {
-        background: linear-gradient(90deg, #5146f5, #8b5cf6 60%, #22c3a6);
+        background: var(--brand-grad);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
@@ -464,7 +464,7 @@
     border: 1px solid var(--border-color);
     border-radius: 28px;
     background:
-        radial-gradient(70% 90% at 100% 0%, color-mix(in srgb, #ef4565 12%, transparent), transparent 70%),
+        radial-gradient(70% 90% at 100% 0%, color-mix(in srgb, var(--hot) 16%, transparent), transparent 70%),
         var(--surface-secondary);
 }
 
@@ -630,5 +630,20 @@
 @media (max-width: 380px) {
     .deals-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+.hero-deals-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    svg {
+        color: var(--hot);
+    }
+
+    &:hover {
+        border-color: var(--hot) !important;
+        color: var(--hot-text) !important;
     }
 }

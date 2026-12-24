@@ -1976,3 +1976,25 @@ input[type="radio"] {
         animation-iteration-count: 1 !important;
     }
 }
+/* =========================================
+   "Hot" accent — coral orange for deals,
+   discounts, urgency and highlights
+========================================= */
+
+html[data-theme="light"] {
+    --hot: #ff5a36;
+    --hot-hover: #ec4318;
+    --hot-soft: #fff0eb;
+    --hot-text: #d93d17;
+    --hot-grad: linear-gradient(135deg, #ff8a3d 0%, #ff5a36 48%, #ff3d71 100%);
+    --brand-grad: linear-gradient(90deg, #5146f5 0%, #9b4dff 45%, #ff5a36 100%);
+}
+
+html[data-theme="dark"] {
+    --hot: #ff7a50;
+    --hot-hover: #ff9470;
+    --hot-soft: rgba(255, 122, 80, 0.14);
+    --hot-text: #ff9a78;
+    --hot-grad: linear-gradient(135deg, #ff9a4d 0%, #ff6b45 48%, #ff4f82 100%);
+    --brand-grad: linear-gradient(90deg, #a69eff 0%, #c58bff 45%, #ff8a5c 100%);
+}

@@ -3,7 +3,6 @@ import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-
 import { useDispatch, useSelector } from "react-redux";
 
 import {
-    FaSearch,
     FaShoppingCart,
     FaUserCircle,
     FaHeart,
@@ -17,6 +16,7 @@ import {
 
 import { useTheme } from "../context/useTheme";
 import { setCategory } from "../store/productSlice";
+import SearchSuggest from "./SearchSuggest";
 
 import "../styles/Navbar.scss";
 
@@ -81,9 +81,8 @@ function Navbar() {
         };
     }, [menuOpen]);
 
-    function handleSearch(event) {
-        event.preventDefault();
-        const value = search.trim();
+    function handleSearch(raw) {
+        const value = raw.trim();
         // A new search looks across the whole store.
         if (value) dispatch(setCategory(""));
         navigate(value ? `/products?search=${encodeURIComponent(value)}` : "/products");
@@ -149,18 +148,12 @@ function Navbar() {
                     </div>
 
                     <div className="navbar-actions">
-                        <form className="navbar-search" onSubmit={handleSearch} role="search">
-                            <button type="submit" aria-label="Search products">
-                                <FaSearch />
-                            </button>
-                            <input
-                                type="search"
-                                placeholder="Search products..."
-                                aria-label="Search products"
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                            />
-                        </form>
+                        <SearchSuggest
+                            className="navbar-search"
+                            value={search}
+                            onChange={setSearch}
+                            onSearch={handleSearch}
+                        />
 
                         <button
                             type="button"
@@ -205,16 +198,7 @@ function Navbar() {
                 aria-hidden="true"
             />
             <aside id="mobile-menu" className={`mobile-menu ${menuOpen ? "open" : ""}`} aria-hidden={!menuOpen} inert={!menuOpen}>
-                <form className="mobile-search" onSubmit={handleSearch} role="search">
-                    <FaSearch aria-hidden="true" />
-                    <input
-                        type="search"
-                        placeholder="Search products..."
-                        aria-label="Search products"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                    />
-                </form>
+                <SearchSuggest className="mobile-search" value={search} onChange={setSearch} onSearch={handleSearch} />
 
                 <nav className="mobile-links" aria-label="Mobile">
                     {links.map((link) => (
