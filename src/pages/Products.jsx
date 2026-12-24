@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
-
 import { useDispatch, useSelector } from "react-redux";
-
-import { Toaster } from "react-hot-toast";
-
+import { useSearchParams } from "react-router-dom";
 import {
     FaStar,
     FaChevronLeft,
     FaChevronRight,
+    FaFilter,
+    FaTimes,
+    FaSearch,
 } from "react-icons/fa";
 
-import { useSearchParams } from "react-router-dom";
-
 import ProductCard from "../components/ProductCard";
+import ProductGridSkeleton from "../components/ProductSkeleton";
+import ErrorState from "../components/ErrorState";
+import EmptyState from "../components/EmptyState";
+import PageHeader from "../components/PageHeader";
 
 import {
     getProducts,
@@ -23,105 +25,110 @@ import {
     setBrand,
     setSort,
     clearFilters,
+    MAX_PRICE,
 } from "../store/productSlice";
+import { formatCategory } from "../utils/format";
 
 import "../styles/Product.scss";
 
+const LIMIT = 16;
+
+const priceRanges = [
+    { label: "Any price", min: 0, max: MAX_PRICE },
+    { label: "Under $25", min: 0, max: 25 },
+    { label: "$25 – $100", min: 25, max: 100 },
+    { label: "$100 – $500", min: 100, max: 500 },
+    { label: "$500 – $1,000", min: 500, max: 1000 },
+    { label: "Over $1,000", min: 1000, max: MAX_PRICE },
+];
+
+const sortOptions = [
+    { value: "default", label: "Featured", sortBy: "", order: "asc" },
+    { value: "price-asc", label: "Price: Low to High", sortBy: "price", order: "asc" },
+    { value: "price-desc", label: "Price: High to Low", sortBy: "price", order: "desc" },
+    { value: "rating", label: "Highest Rated", sortBy: "rating", order: "desc" },
+    { value: "discount", label: "Biggest Discount", sortBy: "discount", order: "desc" },
+    { value: "title", label: "Name: A to Z", sortBy: "title", order: "asc" },
+];
+
+function pageList(current, total) {
+    const pages = new Set([1, total, current - 1, current, current + 1]);
+    const sorted = [...pages].filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
+
+    const result = [];
+    sorted.forEach((page, index) => {
+        if (index > 0 && page - sorted[index - 1] > 1) result.push(`gap-${page}`);
+        result.push(page);
+    });
+    return result;
+}
+
 export default function Products() {
     const dispatch = useDispatch();
-
-    const [
-        searchParams,
-        setSearchParams,
-    ] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const {
         products,
         total,
-
+        brands,
         isLoading,
         error,
-
         categories,
         categoriesLoading,
         categoriesError,
-
-        search,
         category,
-
         sortBy,
         order,
-
         minPrice,
         maxPrice,
-
         minRating,
-
         brand,
-    } = useSelector(
-        (state) => state.products
-    );
+    } = useSelector((state) => state.products);
 
-    const [
-        currentPage,
-        setCurrentPage,
-    ] = useState(1);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const [attempt, setAttempt] = useState(0);
 
-    const limit = 16;
+    const urlSearch = searchParams.get("search") || "";
+    const urlCategory = searchParams.get("category") || "";
 
-    const urlSearch =
-        searchParams.get("search") || "";
+    const totalPages = Math.max(1, Math.ceil(total / LIMIT));
+    const firstProduct = total === 0 ? 0 : (currentPage - 1) * LIMIT + 1;
+    const lastProduct = Math.min(currentPage * LIMIT, total);
 
-    const totalPages =
-        Math.ceil(total / limit);
+    // A ?category= link (from Home or Categories) selects that category once.
+    useEffect(() => {
+        if (!urlCategory) return;
 
-    const firstProduct =
-        total === 0
-            ? 0
-            : (currentPage - 1) * limit + 1;
-
-    const lastProduct =
-        Math.min(
-            currentPage * limit,
-            total
+        dispatch(setCategory(urlCategory));
+        setSearchParams(
+            (params) => {
+                params.delete("category");
+                return params;
+            },
+            { replace: true }
         );
+    }, [urlCategory, dispatch, setSearchParams]);
 
-    // =========================================
-    // Categories
-    // =========================================
+    // Back to page 1 whenever the result set changes.
+    const filterKey = [urlSearch, category, sortBy, order, minPrice, maxPrice, minRating, brand].join("|");
+    const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+    if (filterKey !== prevFilterKey) {
+        setPrevFilterKey(filterKey);
+        setCurrentPage(1);
+    }
 
     useEffect(() => {
-        dispatch(
-            getProductCategories()
-        );
+        dispatch(getProductCategories());
     }, [dispatch]);
 
-    // =========================================
-    // Clear category when searching
-    // =========================================
-
     useEffect(() => {
-        if (urlSearch && category) {
-            dispatch(setCategory(""));
-        }
-    }, [
-        urlSearch,
-        category,
-        dispatch,
-    ]);
-
-    // =========================================
-    // Get Products
-    // =========================================
-
-    useEffect(() => {
-        const skip =
-            (currentPage - 1) * limit;
+        if (urlCategory) return; // wait until the URL category is applied
 
         dispatch(
             getProducts({
-                limit,
-                skip,
+                limit: LIMIT,
+                skip: (currentPage - 1) * LIMIT,
                 search: urlSearch,
                 category,
                 sortBy,
@@ -132,888 +139,285 @@ export default function Products() {
                 brand,
             })
         );
-    }, [
-        dispatch,
-        currentPage,
-        urlSearch,
-        category,
-        sortBy,
-        order,
-        minPrice,
-        maxPrice,
-        minRating,
-        brand,
-    ]);
+    }, [dispatch, currentPage, urlSearch, urlCategory, category, sortBy, order, minPrice, maxPrice, minRating, brand, attempt]);
 
-    // =========================================
-    // Pagination
-    // =========================================
+    useEffect(() => {
+        document.body.classList.toggle("menu-open", filtersOpen);
+        return () => document.body.classList.remove("menu-open");
+    }, [filtersOpen]);
 
     function handlePageChange(page) {
-        setCurrentPage(page);
-
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
+        setCurrentPage(Math.min(Math.max(page, 1), totalPages));
+        window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    function goToFirstPage() {
-        handlePageChange(1);
+    function handleCategoryChange(selected) {
+        dispatch(setCategory(category === selected ? "" : selected));
     }
 
-    function goToPreviousPage() {
-        if (currentPage > 1) {
-            handlePageChange(
-                currentPage - 1
-            );
-        }
-    }
-
-    function goToNextPage() {
-        if (currentPage < totalPages) {
-            handlePageChange(
-                currentPage + 1
-            );
-        }
-    }
-
-    function goToLastPage() {
-        handlePageChange(totalPages);
-    }
-
-    // =========================================
-    // Category
-    // =========================================
-
-    function handleCategoryChange(
-        selectedCategory
-    ) {
-        if (
-            category ===
-            selectedCategory
-        ) {
-            dispatch(
-                setCategory("")
-            );
-        } else {
-            dispatch(
-                setCategory(
-                    selectedCategory
-                )
-            );
-        }
-
-        setCurrentPage(1);
-
-        if (urlSearch) {
-            setSearchParams({});
-        }
-    }
-
-    // =========================================
-    // Price Range
-    // =========================================
-
-    function handleMinPriceChange(
-        event
-    ) {
-        const value =
-            Number(event.target.value);
-
-        const newMinPrice =
-            Math.min(
-                value,
-                maxPrice - 1
-            );
-
-        dispatch(
-            setPriceRange({
-                minPrice: newMinPrice,
-                maxPrice,
-            })
-        );
-
-        setCurrentPage(1);
-    }
-
-    function handleMaxPriceChange(
-        event
-    ) {
-        const value =
-            Number(event.target.value);
-
-        const newMaxPrice =
-            Math.max(
-                value,
-                minPrice + 1
-            );
-
-        dispatch(
-            setPriceRange({
-                minPrice,
-                maxPrice:
-                    newMaxPrice,
-            })
-        );
-
-        setCurrentPage(1);
-    }
-
-    // =========================================
-    // Rating
-    // =========================================
-
-    function handleRatingChange(
-        rating
-    ) {
-        dispatch(
-            setRating(rating)
-        );
-
-        setCurrentPage(1);
-    }
-
-    // =========================================
-    // Brand
-    // =========================================
-
-    function handleBrandChange(
-        event
-    ) {
-        dispatch(
-            setBrand(
-                event.target.value
-            )
-        );
-
-        setCurrentPage(1);
-    }
-
-    // =========================================
-    // Sort
-    // =========================================
-
-    function handleSortChange(
-        event
-    ) {
-        const value =
-            event.target.value;
-
-        if (value === "default") {
-            dispatch(
-                setSort({
-                    sortBy: "",
-                    order: "asc",
-                })
-            );
-        }
-
-        if (
-            value ===
-            "price-asc"
-        ) {
-            dispatch(
-                setSort({
-                    sortBy: "price",
-                    order: "asc",
-                })
-            );
-        }
-
-        if (
-            value ===
-            "price-desc"
-        ) {
-            dispatch(
-                setSort({
-                    sortBy: "price",
-                    order: "desc",
-                })
-            );
-        }
-
-        if (value === "rating") {
-            dispatch(
-                setSort({
-                    sortBy: "rating",
-                    order: "desc",
-                })
-            );
-        }
-
-        setCurrentPage(1);
-    }
-
-    function getCurrentSortValue() {
-        if (!sortBy) {
-            return "default";
-        }
-
-        if (
-            sortBy === "price" &&
-            order === "asc"
-        ) {
-            return "price-asc";
-        }
-
-        if (
-            sortBy === "price" &&
-            order === "desc"
-        ) {
-            return "price-desc";
-        }
-
-        if (
-            sortBy === "rating"
-        ) {
-            return "rating";
-        }
-
-        return "default";
-    }
-
-    // =========================================
-    // Clear Filters
-    // =========================================
-
-    function handleClearFilters() {
-        dispatch(
-            clearFilters()
-        );
-
-        setCurrentPage(1);
-
+    function clearSearch() {
         setSearchParams({});
     }
 
-    // =========================================
-    // Loading
-    // =========================================
-
-    if (isLoading) {
-        return (
-            <div className="products-page">
-                <h2>
-                    Loading products...
-                </h2>
-            </div>
-        );
+    function handleClearFilters() {
+        dispatch(clearFilters());
+        setSearchParams({});
     }
 
-    // =========================================
-    // Error
-    // =========================================
+    const currentSort =
+        sortOptions.find((option) => option.sortBy === sortBy && (option.sortBy === "" || option.order === order))
+            ?.value || "default";
 
-    if (error) {
-        return (
-            <div className="products-page">
-                <h2>
-                    Error: {error}
-                </h2>
-            </div>
-        );
+    const activeRange = priceRanges.findIndex((range) => range.min === minPrice && range.max === maxPrice);
+
+    const chips = [];
+    if (urlSearch) chips.push({ key: "search", label: `“${urlSearch}”`, onRemove: clearSearch });
+    if (category) chips.push({ key: "category", label: formatCategory(category), onRemove: () => dispatch(setCategory("")) });
+    if (activeRange > 0) {
+        chips.push({
+            key: "price",
+            label: priceRanges[activeRange].label,
+            onRemove: () => dispatch(setPriceRange({ minPrice: 0, maxPrice: MAX_PRICE })),
+        });
     }
+    if (minRating > 0) chips.push({ key: "rating", label: `${minRating}★ & up`, onRemove: () => dispatch(setRating(0)) });
+    if (brand) chips.push({ key: "brand", label: brand, onRemove: () => dispatch(setBrand("")) });
+
+    const title = urlSearch
+        ? `Results for “${urlSearch}”`
+        : category
+            ? formatCategory(category)
+            : "All Products";
 
     return (
-        <>
-            {/* Toast container */}
-
-            <Toaster
-                position="top-right"
-                toastOptions={{
-                    duration: 2500,
-                }}
+        <main className="products-page">
+            <PageHeader
+                crumbs={[{ label: "Products", to: category || urlSearch ? "/products" : undefined }, ...(category ? [{ label: formatCategory(category) }] : [])]}
+                eyebrow="Shop"
+                title={title}
+                subtitle={
+                    isLoading
+                        ? "Loading products…"
+                        : `Showing ${firstProduct}–${lastProduct} of ${total} ${total === 1 ? "result" : "results"}`
+                }
             />
 
-            <main className="products-page">
+            <div className="products-toolbar">
+                <button type="button" className="filters-toggle" onClick={() => setFiltersOpen(true)}>
+                    <FaFilter />
+                    Filters
+                    {chips.length > 0 && <span className="filters-count">{chips.length}</span>}
+                </button>
 
-                {/* =====================================
-                    Header
-                ===================================== */}
-
-                <div className="products-header">
-
-                    <div className="products-header-left">
-
-                        <h1 className="products-header-title">
-
-                            {urlSearch
-                                ? `Search results for "${urlSearch}"`
-                                : category
-                                    ? category
-                                        .replace(
-                                            /-/g,
-                                            " "
-                                        )
-                                        .replace(
-                                            /\b\w/g,
-                                            (letter) =>
-                                                letter.toUpperCase()
-                                        )
-                                    : "All Products"}
-
-                        </h1>
-
-                        <p className="products-header-count">
-
-                            Showing{" "}
-
-                            {firstProduct}
-                            -
-                            {lastProduct}
-
-                            {" "}of{" "}
-
-                            {total}
-
-                            {" "}results
-
-                        </p>
-
-                    </div>
-
-                    {/* Sort */}
-
-                    <div className="products-sort">
-
-                        <label htmlFor="sort">
-                            Sort by:
-                        </label>
-
-                        <select
-                            id="sort"
-                            value={
-                                getCurrentSortValue()
-                            }
-                            onChange={
-                                handleSortChange
-                            }
-                        >
-                            <option value="default">
-                                Default
-                            </option>
-
-                            <option value="price-asc">
-                                Price: Low to High
-                            </option>
-
-                            <option value="price-desc">
-                                Price: High to Low
-                            </option>
-
-                            <option value="rating">
-                                Highest Rated
-                            </option>
-                        </select>
-
-                    </div>
-
+                <div className="active-chips">
+                    {chips.length === 0 && (
+                        <span className="toolbar-hint">{isLoading ? "Loading…" : `${total} products`}</span>
+                    )}
+                    {chips.map((chip) => (
+                        <button key={chip.key} type="button" className="filter-chip" onClick={chip.onRemove}>
+                            {chip.label}
+                            <FaTimes aria-label="Remove filter" />
+                        </button>
+                    ))}
+                    {chips.length > 1 && (
+                        <button type="button" className="filter-chip-clear" onClick={handleClearFilters}>
+                            Clear all
+                        </button>
+                    )}
                 </div>
 
-                {/* =====================================
-                    Main Layout
-                ===================================== */}
+                <label className="products-sort">
+                    <span>Sort by</span>
+                    <select
+                        value={currentSort}
+                        onChange={(event) => {
+                            const option = sortOptions.find((item) => item.value === event.target.value);
+                            dispatch(setSort({ sortBy: option.sortBy, order: option.order }));
+                        }}
+                    >
+                        {sortOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            </div>
 
-                <div className="products-layout">
+            <div className="products-layout">
+                <div
+                    className={`filters-backdrop ${filtersOpen ? "open" : ""}`}
+                    onClick={() => setFiltersOpen(false)}
+                    aria-hidden="true"
+                />
 
-                    {/* =================================
-                        Sidebar
-                    ================================= */}
-
-                    <aside className="products-sidebar">
-
-                        {/* Category */}
-
-                        <div className="filter-section">
-
-                            <h3 className="filter-title">
-                                Category
-                            </h3>
-
-                            <div className="filter-options">
-
-                                {categoriesLoading && (
-                                    <span>
-                                        Loading categories...
-                                    </span>
-                                )}
-
-                                {categoriesError && (
-                                    <span>
-                                        Failed to load categories.
-                                    </span>
-                                )}
-
-                                {!categoriesLoading &&
-                                    !categoriesError &&
-                                    categories.map(
-                                        (item) => (
-                                            <label
-                                                className="filter-option"
-                                                key={item}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={
-                                                        category ===
-                                                        item
-                                                    }
-                                                    onChange={() =>
-                                                        handleCategoryChange(
-                                                            item
-                                                        )
-                                                    }
-                                                />
-
-                                                <span>
-                                                    {item
-                                                        .replace(
-                                                            /-/g,
-                                                            " "
-                                                        )
-                                                        .replace(
-                                                            /\b\w/g,
-                                                            (letter) =>
-                                                                letter.toUpperCase()
-                                                        )}
-                                                </span>
-
-                                            </label>
-                                        )
-                                    )}
-
-                            </div>
-
-                        </div>
-
-                        {/* Price */}
-
-                        <div className="filter-section">
-
-                            <h3 className="filter-title">
-                                Price Range
-                            </h3>
-
-                            <div className="price-range">
-
-                                <input
-                                    type="range"
-                                    min="0"
-                                    max="30000"
-                                    value={
-                                        minPrice
-                                    }
-                                    onChange={
-                                        handleMinPriceChange
-                                    }
-                                    className="price-slider"
-                                />
-
-                                <input
-                                    type="range"
-                                    min="0"
-                                    max="30000"
-                                    value={
-                                        maxPrice
-                                    }
-                                    onChange={
-                                        handleMaxPriceChange
-                                    }
-                                    className="price-slider"
-                                />
-
-                                <div className="price-values">
-
-                                    <span>
-                                        ${minPrice}
-                                    </span>
-
-                                    <span>
-                                        ${maxPrice}
-                                    </span>
-
-                                </div>
-
-                            </div>
-
-                        </div>
-
-                        {/* Rating */}
-
-                        <div className="filter-section">
-
-                            <h3 className="filter-title">
-                                Rating
-                            </h3>
-
-                            <div className="rating-options">
-
-                                <label className="rating-option">
-
-                                    <input
-                                        type="radio"
-                                        name="rating"
-                                        checked={
-                                            minRating === 4
-                                        }
-                                        onChange={() =>
-                                            handleRatingChange(
-                                                4
-                                            )
-                                        }
-                                    />
-
-                                    <span className="rating-stars">
-                                        <FaStar />
-                                        <FaStar />
-                                        <FaStar />
-                                        <FaStar />
-                                    </span>
-
-                                    <span>
-                                        &amp; Up
-                                    </span>
-
-                                </label>
-
-                                <label className="rating-option">
-
-                                    <input
-                                        type="radio"
-                                        name="rating"
-                                        checked={
-                                            minRating === 3
-                                        }
-                                        onChange={() =>
-                                            handleRatingChange(
-                                                3
-                                            )
-                                        }
-                                    />
-
-                                    <span className="rating-stars">
-                                        <FaStar />
-                                        <FaStar />
-                                        <FaStar />
-                                    </span>
-
-                                    <span>
-                                        &amp; Up
-                                    </span>
-
-                                </label>
-
-                                <label className="rating-option">
-
-                                    <input
-                                        type="radio"
-                                        name="rating"
-                                        checked={
-                                            minRating === 2
-                                        }
-                                        onChange={() =>
-                                            handleRatingChange(
-                                                2
-                                            )
-                                        }
-                                    />
-
-                                    <span className="rating-stars">
-                                        <FaStar />
-                                        <FaStar />
-                                    </span>
-
-                                    <span>
-                                        &amp; Up
-                                    </span>
-
-                                </label>
-
-                                {minRating > 0 && (
-                                    <button
-                                        type="button"
-                                        className="clear-rating-btn"
-                                        onClick={() =>
-                                            handleRatingChange(
-                                                0
-                                            )
-                                        }
-                                    >
-                                        Clear rating
-                                    </button>
-                                )}
-
-                            </div>
-
-                        </div>
-
-                        {/* Brand */}
-
-                        <div className="filter-section">
-
-                            <h3 className="filter-title">
-                                Brand
-                            </h3>
-
-                            <select
-                                className="brand-select"
-                                value={brand}
-                                onChange={
-                                    handleBrandChange
-                                }
-                            >
-
-                                <option value="">
-                                    All Brands
-                                </option>
-
-                            </select>
-
-                        </div>
-
-                        {/* Clear Filters */}
-
-                        <button
-                            type="button"
-                            className="clear-filters-btn"
-                            onClick={
-                                handleClearFilters
-                            }
-                        >
-                            Clear Filters
+                <aside className={`products-sidebar ${filtersOpen ? "open" : ""}`} aria-label="Filters">
+                    <div className="sidebar-mobile-head">
+                        <strong>Filters</strong>
+                        <button type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters">
+                            <FaTimes />
                         </button>
+                    </div>
 
-                    </aside>
+                    <div className="filter-section">
+                        <h3 className="filter-title">Category</h3>
 
-                    {/* =================================
-                        Products
-                    ================================= */}
+                        <div className="filter-options category-scroll">
+                            {categoriesLoading && <span className="filter-note">Loading categories…</span>}
+                            {categoriesError && <span className="filter-note">Couldn't load categories.</span>}
 
-                    <section className="products-content">
+                            {!categoriesLoading &&
+                                !categoriesError &&
+                                categories.map((item) => (
+                                    <label className="filter-option" key={item}>
+                                        <input
+                                            type="checkbox"
+                                            checked={category === item}
+                                            onChange={() => handleCategoryChange(item)}
+                                        />
+                                        <span>{formatCategory(item)}</span>
+                                    </label>
+                                ))}
+                        </div>
+                    </div>
 
-                        {products.length === 0 ? (
+                    <div className="filter-section">
+                        <h3 className="filter-title">Price</h3>
+                        <div className="filter-options">
+                            {priceRanges.map((range, index) => (
+                                <label className="filter-option" key={range.label}>
+                                    <input
+                                        type="radio"
+                                        name="price"
+                                        checked={activeRange === index || (index === 0 && activeRange === -1)}
+                                        onChange={() => dispatch(setPriceRange({ minPrice: range.min, maxPrice: range.max }))}
+                                    />
+                                    <span>{range.label}</span>
+                                </label>
+                            ))}
+                        </div>
+                    </div>
 
-                            <div className="text-center py-5">
-
-                                <h3>
-                                    No products found
-                                </h3>
-
-                                <p>
-                                    Try changing your filters.
-                                </p>
-
-                            </div>
-
-                        ) : (
-
-                            <div className="products-grid">
-
-                                {products.map(
-                                    (product) => (
-
-                                        <div
-                                            key={product.id}
-                                        >
-
-                                            <ProductCard
-                                                product={
-                                                    product
-                                                }
-                                            />
-
-                                        </div>
-
-                                    )
-                                )}
-
-                            </div>
-
-                        )}
-
-                        {/* Pagination */}
-
-                        {products.length > 0 && (
-
-                            <div className="products-pagination">
-
-                                {/* First */}
-
-                                <button
-                                    type="button"
-                                    className="products-page-btn"
-                                    onClick={
-                                        goToFirstPage
-                                    }
-                                    disabled={
-                                        currentPage === 1
-                                    }
-                                    aria-label="First page"
-                                >
-                                    <FaChevronLeft />
-                                    <FaChevronLeft />
-                                </button>
-
-                                {/* Previous */}
-
-                                <button
-                                    type="button"
-                                    className="products-page-btn"
-                                    onClick={
-                                        goToPreviousPage
-                                    }
-                                    disabled={
-                                        currentPage === 1
-                                    }
-                                    aria-label="Previous page"
-                                >
-                                    <FaChevronLeft />
-                                </button>
-
-                                {/* Page 1 */}
-
-                                <button
-                                    type="button"
-                                    className={`products-page-btn ${currentPage === 1
-                                            ? "active"
-                                            : ""
-                                        }`}
-                                    onClick={() =>
-                                        handlePageChange(
-                                            1
-                                        )
-                                    }
-                                >
-                                    1
-                                </button>
-
-                                {/* Left dots */}
-
-                                {currentPage > 3 && (
-                                    <span className="products-pagination-dots">
-                                        ...
-                                    </span>
-                                )}
-
-                                {/* Middle pages */}
-
-                                {Array.from(
-                                    {
-                                        length:
-                                            totalPages,
-                                    },
-                                    (_, index) =>
-                                        index + 1
-                                )
-                                    .filter(
-                                        (page) =>
-                                            page !== 1 &&
-                                            page !==
-                                            totalPages &&
-                                            Math.abs(
-                                                page -
-                                                currentPage
-                                            ) <= 1
-                                    )
-                                    .map(
-                                        (page) => (
-
-                                            <button
-                                                type="button"
-                                                key={page}
-                                                className={`products-page-btn ${currentPage ===
-                                                        page
-                                                        ? "active"
-                                                        : ""
-                                                    }`}
-                                                onClick={() =>
-                                                    handlePageChange(
-                                                        page
-                                                    )
-                                                }
-                                            >
-                                                {page}
-                                            </button>
-
-                                        )
-                                    )}
-
-                                {/* Right dots */}
-
-                                {currentPage <
-                                    totalPages - 2 && (
-                                        <span className="products-pagination-dots">
-                                            ...
+                    <div className="filter-section">
+                        <h3 className="filter-title">Customer rating</h3>
+                        <div className="filter-options">
+                            {[0, 4, 3, 2].map((rating) => (
+                                <label className="filter-option" key={rating}>
+                                    <input
+                                        type="radio"
+                                        name="rating"
+                                        checked={minRating === rating}
+                                        onChange={() => dispatch(setRating(rating))}
+                                    />
+                                    {rating === 0 ? (
+                                        <span>Any rating</span>
+                                    ) : (
+                                        <span className="rating-stars">
+                                            {Array.from({ length: 5 }, (_, star) => (
+                                                <FaStar key={star} className={star < rating ? "on" : ""} />
+                                            ))}
+                                            <em>& up</em>
                                         </span>
                                     )}
+                                </label>
+                            ))}
+                        </div>
+                    </div>
 
-                                {/* Last page */}
+                    <div className="filter-section">
+                        <h3 className="filter-title">Brand</h3>
+                        <select
+                            className="brand-select"
+                            value={brand}
+                            onChange={(event) => dispatch(setBrand(event.target.value))}
+                            aria-label="Brand"
+                        >
+                            <option value="">All brands ({brands.length})</option>
+                            {brand && !brands.includes(brand) && <option value={brand}>{brand}</option>}
+                            {brands.map((item) => (
+                                <option key={item} value={item}>
+                                    {item}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
-                                {totalPages > 1 && (
+                    <div className="sidebar-actions">
+                        <button type="button" className="btn-ghost-ss sm block" onClick={handleClearFilters}>
+                            Clear filters
+                        </button>
+                        <button type="button" className="btn-primary-ss sm block sidebar-apply" onClick={() => setFiltersOpen(false)}>
+                            Show {total} results
+                        </button>
+                    </div>
+                </aside>
 
+                <section className="products-content" aria-live="polite" aria-busy={isLoading}>
+                    {error ? (
+                        <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} />
+                    ) : isLoading && products.length === 0 ? (
+                        <ProductGridSkeleton count={8} />
+                    ) : products.length === 0 ? (
+                        <EmptyState
+                            icon={FaSearch}
+                            title="No products found"
+                            text="Try a different search term or remove some filters."
+                        >
+                            <button type="button" className="btn-primary-ss" onClick={handleClearFilters}>
+                                Clear all filters
+                            </button>
+                        </EmptyState>
+                    ) : (
+                        <div className={`products-grid ${isLoading ? "is-refreshing" : ""}`}>
+                            {products.map((product) => (
+                                <ProductCard key={product.id} product={product} />
+                            ))}
+                        </div>
+                    )}
+
+                    {!error && products.length > 0 && totalPages > 1 && (
+                        <nav className="products-pagination" aria-label="Pagination">
+                            <button
+                                type="button"
+                                className="products-page-btn"
+                                onClick={() => handlePageChange(currentPage - 1)}
+                                disabled={currentPage === 1}
+                                aria-label="Previous page"
+                            >
+                                <FaChevronLeft />
+                            </button>
+
+                            {pageList(currentPage, totalPages).map((page) =>
+                                typeof page === "string" ? (
+                                    <span key={page} className="products-pagination-dots">
+                                        …
+                                    </span>
+                                ) : (
                                     <button
                                         type="button"
-                                        className={`products-page-btn ${currentPage ===
-                                                totalPages
-                                                ? "active"
-                                                : ""
-                                            }`}
-                                        onClick={() =>
-                                            handlePageChange(
-                                                totalPages
-                                            )
-                                        }
+                                        key={page}
+                                        className={`products-page-btn ${currentPage === page ? "active" : ""}`}
+                                        onClick={() => handlePageChange(page)}
+                                        aria-current={currentPage === page ? "page" : undefined}
                                     >
-                                        {totalPages}
+                                        {page}
                                     </button>
+                                )
+                            )}
 
-                                )}
-
-                                {/* Next */}
-
-                                <button
-                                    type="button"
-                                    className="products-page-btn"
-                                    onClick={
-                                        goToNextPage
-                                    }
-                                    disabled={
-                                        currentPage ===
-                                        totalPages
-                                    }
-                                    aria-label="Next page"
-                                >
-                                    <FaChevronRight />
-                                </button>
-
-                                {/* Last */}
-
-                                <button
-                                    type="button"
-                                    className="products-page-btn"
-                                    onClick={
-                                        goToLastPage
-                                    }
-                                    disabled={
-                                        currentPage ===
-                                        totalPages
-                                    }
-                                    aria-label="Last page"
-                                >
-                                    <FaChevronRight />
-                                    <FaChevronRight />
-                                </button>
-
-                            </div>
-
-                        )}
-
-                    </section>
-
-                </div>
-
-            </main>
-        </>
+                            <button
+                                type="button"
+                                className="products-page-btn"
+                                onClick={() => handlePageChange(currentPage + 1)}
+                                disabled={currentPage === totalPages}
+                                aria-label="Next page"
+                            >
+                                <FaChevronRight />
+                            </button>
+                        </nav>
+                    )}
+                </section>
+            </div>
+        </main>
     );
 }

@@ -1,244 +1,199 @@
-
 import { useState } from "react";
-
-import {
-  Link,
-  useLocation,
-  useNavigate,
-} from "react-router-dom";
-
-import { useDispatch } from "react-redux";
-
-import {
-  Formik,
-  Form,
-  Field,
-  ErrorMessage,
-} from "formik";
-
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
-
+import toast from "react-hot-toast";
 import {
-  FaEnvelope,
-  FaLock,
-  FaEye,
-  FaEyeSlash,
-  FaGoogle,
-  FaApple,
-  FaArrowRight,
+    FaEnvelope,
+    FaLock,
+    FaEye,
+    FaEyeSlash,
+    FaGoogle,
+    FaApple,
+    FaArrowRight,
+    FaUserShield,
+    FaUser,
 } from "react-icons/fa";
 
 import { login } from "../store/authSlice";
 import demoUsers from "../data/demoUsers.json";
+import { findUser, toSessionUser } from "../utils/users";
 
-import "../styles/Login.scss";
+import "../styles/Auth.scss";
 
 const loginValidationSchema = Yup.object({
-  emailOrUsername: Yup.string()
-    .required("Email or Username is required"),
-
-  password: Yup.string()
-    .required("Password is required")
-    .min(6, "Password must be at least 6 characters"),
+    emailOrUsername: Yup.string().trim().required("Email is required"),
+    password: Yup.string().required("Password is required").min(6, "Password must be at least 6 characters"),
 });
 
 export default function Login() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [loginError, setLoginError] = useState("");
+    const [showPassword, setShowPassword] = useState(false);
+    const [loginError, setLoginError] = useState("");
 
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
-  const location = useLocation();
+    const dispatch = useDispatch();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
 
-  return (
-    <main className="login-page">
-      <section className="login-card">
-        <div className="login-header">
-          <h1>Welcome Back</h1>
+    if (isAuthenticated) {
+        return <Navigate to={location.state?.from || "/profile"} replace />;
+    }
 
-          <p>Please enter your details to sign in.</p>
-        </div>
+    function notAvailable(provider) {
+        toast(`${provider} sign-in isn't available in this demo. Use a demo account below.`, { icon: "ℹ️" });
+    }
 
-        <Formik
-          initialValues={{
-            emailOrUsername: "",
-            password: "",
-            rememberMe: false,
-          }}
-          validationSchema={loginValidationSchema}
-          onSubmit={(values) => {
-            setLoginError("");
+    return (
+        <main className="login-page">
+            <section className="login-card">
+                <div className="login-header">
+                    <h1>Welcome back</h1>
+                    <p>Sign in to check out faster and track your orders.</p>
+                </div>
 
-            const enteredEmail =
-              values.emailOrUsername.trim().toLowerCase();
+                <Formik
+                    initialValues={{ emailOrUsername: "", password: "" }}
+                    validationSchema={loginValidationSchema}
+                    onSubmit={(values) => {
+                        setLoginError("");
 
-            const matchedUser = demoUsers.find(
-              (user) =>
-                user.emailOrUsername.toLowerCase() ===
-                enteredEmail &&
-                user.password === values.password
-            );
+                        const matchedUser = findUser(values.emailOrUsername, values.password);
 
-            if (!matchedUser) {
-              setLoginError(
-                "Invalid email or password. Please try again."
-              );
+                        if (!matchedUser) {
+                            setLoginError("Invalid email or password. Please try again.");
+                            return;
+                        }
 
-              return;
-            }
+                        // The password never goes into Redux or localStorage.
+                        dispatch(login(toSessionUser(matchedUser)));
+                        toast.success(`Signed in as ${matchedUser.name}`);
 
-            // Never store the password in Redux or localStorage.
-            const loggedInUser = {
-              id: matchedUser.id,
-              name: matchedUser.name,
-              emailOrUsername: matchedUser.emailOrUsername,
-              role: matchedUser.role,
-            };
+                        const from = location.state?.from;
 
-            dispatch(login(loggedInUser));
+                        if (matchedUser.role === "admin" && !from) {
+                            navigate("/admin", { replace: true });
+                            return;
+                        }
 
-            if (matchedUser.role === "admin") {
-              navigate("/admin", { replace: true });
-              return;
-            }
-
-            const redirectTo =
-              location.state?.from || "/";
-
-            navigate(redirectTo, { replace: true });
-          }}
-        >
-          <Form className="login-form">
-            {/* Email / Username */}
-            <div className="login-field">
-              <label htmlFor="emailOrUsername">
-                Email or Username
-              </label>
-
-              <div className="login-input-wrapper">
-                <FaEnvelope />
-
-                <Field
-                  id="emailOrUsername"
-                  name="emailOrUsername"
-                  type="text"
-                  placeholder="name@example.com"
-                />
-              </div>
-
-              <ErrorMessage
-                name="emailOrUsername"
-                component="div"
-                className="login-error"
-              />
-            </div>
-
-            {/* Password */}
-            <div className="login-field">
-              <div className="login-label-row">
-                <label htmlFor="password">
-                  Password
-                </label>
-
-                <button
-                  type="button"
-                  className="forgot-password"
+                        navigate(from || "/", { replace: true });
+                    }}
                 >
-                  Forgot?
-                </button>
-              </div>
+                    {({ setValues }) => (
+                        <Form className="login-form" noValidate>
+                            <div className="login-field">
+                                <label htmlFor="emailOrUsername">Email</label>
+                                <div className="login-input-wrapper">
+                                    <FaEnvelope />
+                                    <Field
+                                        id="emailOrUsername"
+                                        name="emailOrUsername"
+                                        type="text"
+                                        placeholder="name@example.com"
+                                        autoComplete="username"
+                                    />
+                                </div>
+                                <ErrorMessage name="emailOrUsername" component="div" className="login-error" />
+                            </div>
 
-              <div className="login-input-wrapper">
-                <FaLock />
+                            <div className="login-field">
+                                <div className="login-label-row">
+                                    <label htmlFor="password">Password</label>
+                                    <button
+                                        type="button"
+                                        className="forgot-password"
+                                        onClick={() =>
+                                            toast("Use a demo account below or create a new account.", { icon: "🔑" })
+                                        }
+                                    >
+                                        Forgot?
+                                    </button>
+                                </div>
 
-                <Field
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                />
+                                <div className="login-input-wrapper">
+                                    <FaLock />
+                                    <Field
+                                        id="password"
+                                        name="password"
+                                        type={showPassword ? "text" : "password"}
+                                        placeholder="••••••••"
+                                        autoComplete="current-password"
+                                    />
+                                    <button
+                                        type="button"
+                                        className="show-password"
+                                        onClick={() => setShowPassword((previous) => !previous)}
+                                        aria-label={showPassword ? "Hide password" : "Show password"}
+                                    >
+                                        {showPassword ? <FaEyeSlash /> : <FaEye />}
+                                    </button>
+                                </div>
+                                <ErrorMessage name="password" component="div" className="login-error" />
+                            </div>
 
-                <button
-                  type="button"
-                  className="show-password"
-                  onClick={() =>
-                    setShowPassword((previous) => !previous)
-                  }
-                  aria-label={
-                    showPassword ? "Hide password" : "Show password"
-                  }
-                >
-                  {showPassword ? <FaEyeSlash /> : <FaEye />}
-                </button>
-              </div>
+                            {loginError && (
+                                <div className="login-error login-error-box" role="alert">
+                                    {loginError}
+                                </div>
+                            )}
 
-              <ErrorMessage
-                name="password"
-                component="div"
-                className="login-error"
-              />
-            </div>
+                            <button type="submit" className="login-submit">
+                                <span>Sign in</span>
+                                <FaArrowRight />
+                            </button>
 
-            {/* Remember Me */}
-            <label className="remember-me">
-              <Field
-                type="checkbox"
-                name="rememberMe"
-              />
+                            <div className="demo-accounts">
+                                <span className="demo-accounts-title">Demo accounts — click to fill</span>
+                                {demoUsers.map((demo) => (
+                                    <button
+                                        key={demo.id}
+                                        type="button"
+                                        className="demo-account"
+                                        onClick={() => {
+                                            setLoginError("");
+                                            setValues({ emailOrUsername: demo.emailOrUsername, password: demo.password });
+                                        }}
+                                    >
+                                        <span className="demo-account-icon">
+                                            {demo.role === "admin" ? <FaUserShield /> : <FaUser />}
+                                        </span>
+                                        <span className="demo-account-text">
+                                            <strong>{demo.role === "admin" ? "Admin" : "Customer"}</strong>
+                                            <small>
+                                                {demo.emailOrUsername} · {demo.password}
+                                            </small>
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </Form>
+                    )}
+                </Formik>
 
-              <span>Stay signed in for 30 days</span>
-            </label>
+                <div className="login-divider">
+                    <span></span>
+                    <p>Or continue with</p>
+                    <span></span>
+                </div>
 
-            {/* Login Error */}
-            {loginError && (
-              <div className="login-error" role="alert">
-                {loginError}
-              </div>
-            )}
+                <div className="social-login">
+                    <button type="button" className="social-btn" onClick={() => notAvailable("Google")}>
+                        <FaGoogle />
+                        <span>Google</span>
+                    </button>
+                    <button type="button" className="social-btn" onClick={() => notAvailable("Apple")}>
+                        <FaApple />
+                        <span>Apple</span>
+                    </button>
+                </div>
 
-            {/* Submit */}
-            <button
-              type="submit"
-              className="login-submit"
-            >
-              <span>Sign In</span>
-              <FaArrowRight />
-            </button>
-          </Form>
-        </Formik>
-
-        {/* Divider */}
-        <div className="login-divider">
-          <span></span>
-          <p>Or continue with</p>
-          <span></span>
-        </div>
-
-        {/* Social Login */}
-        <div className="social-login">
-          <button
-            type="button"
-            className="social-btn"
-          >
-            <FaGoogle />
-            <span>Google</span>
-          </button>
-
-          <button
-            type="button"
-            className="social-btn"
-          >
-            <FaApple />
-            <span>Apple</span>
-          </button>
-        </div>
-
-        {/* Register */}
-        <p className="register-text">
-          Don't have an account?{" "}
-          <Link to="/register">Register</Link>
-        </p>
-      </section>
-    </main>
-  );
+                <p className="register-text">
+                    Don't have an account?{" "}
+                    <Link to="/register" state={location.state}>
+                        Create one
+                    </Link>
+                </p>
+            </section>
+        </main>
+    );
 }

@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 
 import {
-    FaBoxOpen,
     FaSearch,
     FaRedo,
     FaPlus,

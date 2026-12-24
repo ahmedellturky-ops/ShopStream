@@ -66,7 +66,17 @@ const wishlistSlice = createSlice({
                             item.id !== product.id
                     );
             } else {
-                state.items.push(product);
+                state.items.push({
+                    id: product.id,
+                    title: product.title,
+                    price: product.price,
+                    thumbnail: product.thumbnail,
+                    category: product.category,
+                    brand: product.brand || "",
+                    rating: product.rating,
+                    stock: product.stock,
+                    discountPercentage: product.discountPercentage || 0,
+                });
             }
 
             saveWishlist(state.items);

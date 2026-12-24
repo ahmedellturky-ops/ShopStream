@@ -1,15 +1,21 @@
-import CTA from '../components/CTA';
-import FeaturedProducts from '../components/FeaturedProducts';
-import Hero from '../components/Hero';
-import TopCategories from '../components/TopCategories';
+import Hero from "../components/Hero";
+import Benefits from "../components/Benefits";
+import TopCategories from "../components/TopCategories";
+import FeaturedProducts from "../components/FeaturedProducts";
+import DealsSection from "../components/DealsSection";
+import CTA from "../components/CTA";
+
+import "../styles/Home.scss";
 
 export default function Home() {
-  return (
-    <>
-      <Hero />
-      <TopCategories />
-      <FeaturedProducts/>
-      <CTA/>
-    </>
-  );
+    return (
+        <main className="home-page">
+            <Hero />
+            <Benefits />
+            <TopCategories />
+            <FeaturedProducts />
+            <DealsSection />
+            <CTA />
+        </main>
+    );
 }

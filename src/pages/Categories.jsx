@@ -1,209 +1,88 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Link, useNavigate } from "react-router-dom";
+import { FaArrowRight, FaShoppingBag } from "react-icons/fa";
 
-import {
-  useDispatch,
-  useSelector,
-} from "react-redux";
+import { getProductCategories, setCategory } from "../store/productSlice";
+import { useCatalog } from "../hooks/useCatalog";
+import { formatCategory } from "../utils/format";
 
-import { useNavigate } from "react-router-dom";
+import PageHeader from "../components/PageHeader";
+import ErrorState from "../components/ErrorState";
 
-import {
-  FaTags,
-  FaArrowRight,
-  FaShoppingBag,
-} from "react-icons/fa";
-
-import {
-  getProductCategories,
-  setCategory,
-} from "../store/productSlice";
+import "../styles/Categories.scss";
 
 export default function Categories() {
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
+    const dispatch = useDispatch();
+    const navigate = useNavigate();
 
-  const {
-    categories,
-    categoriesLoading,
-    categoriesError,
-  } = useSelector(
-    (state) => state.products
-  );
+    const { categories, categoriesLoading, categoriesError } = useSelector((state) => state.products);
+    const { products } = useCatalog();
 
-  // Fetch categories from the API
-  useEffect(() => {
-    dispatch(getProductCategories());
-  }, [dispatch]);
+    useEffect(() => {
+        dispatch(getProductCategories());
+    }, [dispatch]);
 
-  // Open the selected category
-  function handleCategoryClick(category) {
-    dispatch(setCategory(category));
+    // One preview image and a product count per category.
+    const info = useMemo(() => {
+        const map = {};
+        products.forEach((product) => {
+            const entry = map[product.category] || { count: 0, image: product.thumbnail };
+            entry.count += 1;
+            map[product.category] = entry;
+        });
+        return map;
+    }, [products]);
 
-    navigate("/products");
-  }
+    function openCategory(category) {
+        dispatch(setCategory(category));
+        navigate("/products");
+    }
 
-  // Format category names for display
-  function formatCategory(category) {
-    return category
-      .replace(/-/g, " ")
-      .replace(/\b\w/g, (letter) =>
-        letter.toUpperCase()
-      );
-  }
-
-  return (
-    <main
-      className="container py-5"
-      style={{ minHeight: "70vh" }}
-    >
-      {/* Header */}
-      <div className="mb-4">
-        <span
-          className="text-uppercase fw-bold"
-          style={{
-            color: "#5146e5",
-            fontSize: "11px",
-            letterSpacing: "1px",
-          }}
-        >
-          Explore ShopStream
-        </span>
-
-        <h1 className="fw-bold mt-2 mb-2">
-          Shop by Category
-        </h1>
-
-        <p className="text-secondary mb-0">
-          Explore our categories and find
-          the products you love.
-        </p>
-      </div>
-
-      {/* Loading */}
-      {categoriesLoading && (
-        <p className="text-secondary">
-          Loading categories...
-        </p>
-      )}
-
-      {/* Error */}
-      {categoriesError && (
-        <div className="alert alert-danger">
-          Failed to load categories:{" "}
-          {categoriesError}
-        </div>
-      )}
-
-      {/* Categories */}
-      {!categoriesLoading &&
-        !categoriesError &&
-        categories.length > 0 && (
-          <div className="row g-3">
-
-            {/* All Products */}
-            <div className="col-12 col-sm-6 col-lg-4 col-xl-3">
-              <button
-                type="button"
-                className="btn w-100 h-100 text-start p-4 border rounded-4 bg-white"
-                onClick={() =>
-                  handleCategoryClick("")
-                }
-              >
-                <div
-                  className="d-flex align-items-center justify-content-center rounded-3 mb-3"
-                  style={{
-                    width: "48px",
-                    height: "48px",
-                    background: "#f0eeff",
-                    color: "#5146e5",
-                  }}
-                >
-                  <FaShoppingBag size={20} />
-                </div>
-
-                <h5 className="fw-bold">
-                  All Products
-                </h5>
-
-                <div className="d-flex align-items-center justify-content-between">
-                  <span className="text-secondary small">
-                    Browse everything
-                  </span>
-
-                  <FaArrowRight
-                    color="#5146e5"
-                  />
-                </div>
-              </button>
-            </div>
-
-            {categories.map((category) => (
-              <div
-                key={category}
-                className="col-12 col-sm-6 col-lg-4 col-xl-3"
-              >
-                <button
-                  type="button"
-                  className="btn w-100 h-100 text-start p-4 border rounded-4 bg-white"
-                  onClick={() =>
-                    handleCategoryClick(
-                      category
-                    )
-                  }
-                >
-                  <div
-                    className="d-flex align-items-center justify-content-center rounded-3 mb-3"
-                    style={{
-                      width: "48px",
-                      height: "48px",
-                      background: "#f0eeff",
-                      color: "#5146e5",
-                    }}
-                  >
-                    <FaTags size={20} />
-                  </div>
-
-                  <h5 className="fw-bold">
-                    {formatCategory(
-                      category
-                    )}
-                  </h5>
-
-                  <div className="d-flex align-items-center justify-content-between">
-                    <span className="text-secondary small">
-                      Explore products
-                    </span>
-
-                    <FaArrowRight
-                      color="#5146e5"
-                    />
-                  </div>
-                </button>
-              </div>
-            ))}
-
-          </div>
-        )}
-
-      {/* Empty State */}
-      {!categoriesLoading &&
-        !categoriesError &&
-        categories.length === 0 && (
-          <div className="text-center py-5">
-            <FaTags
-              size={32}
-              color="#5146e5"
+    return (
+        <main className="page">
+            <PageHeader
+                crumbs={[{ label: "Categories" }]}
+                eyebrow="Explore ShopStream"
+                title="Shop by category"
+                subtitle="Find exactly what you're looking for, from smartphones to home decoration."
             />
 
-            <h4 className="mt-3">
-              No categories found
-            </h4>
+            {categoriesError ? (
+                <ErrorState message={categoriesError} onRetry={() => dispatch(getProductCategories())} />
+            ) : (
+                <div className="categories-grid">
+                    <Link to="/products" className="category-tile all" onClick={() => dispatch(setCategory(""))}>
+                        <span className="category-tile-icon">
+                            <FaShoppingBag />
+                        </span>
+                        <span className="category-tile-text">
+                            <strong>All products</strong>
+                            <small>{products.length ? `${products.length} products` : "Browse everything"}</small>
+                        </span>
+                        <FaArrowRight className="category-tile-arrow" />
+                    </Link>
 
-            <p className="text-secondary">
-              Please try again later.
-            </p>
-          </div>
-        )}
-    </main>
-  );
+                    {categoriesLoading
+                        ? Array.from({ length: 11 }, (_, index) => (
+                              <div key={index} className="category-tile skeleton-tile">
+                                  <span className="skeleton" />
+                              </div>
+                          ))
+                        : categories.map((category) => (
+                              <button key={category} type="button" className="category-tile" onClick={() => openCategory(category)}>
+                                  <span className="category-tile-image">
+                                      {info[category]?.image && <img src={info[category].image} alt="" loading="lazy" />}
+                                  </span>
+                                  <span className="category-tile-text">
+                                      <strong>{formatCategory(category)}</strong>
+                                      <small>{info[category] ? `${info[category].count} products` : "Explore products"}</small>
+                                  </span>
+                                  <FaArrowRight className="category-tile-arrow" />
+                              </button>
+                          ))}
+                </div>
+            )}
+        </main>
+    );
 }

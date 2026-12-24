@@ -1,207 +1,98 @@
 import { createSlice } from "@reduxjs/toolkit";
+import { readJSON, writeJSON } from "../utils/storage";
 
-
-// =========================================
-// Load Cart from localStorage
-// =========================================
+const CART_KEY = "cart";
+const PROMO_KEY = "shopstream-promo";
 
 function loadCart() {
-    try {
-        const savedCart =
-            localStorage.getItem("cart");
-
-        if (!savedCart) {
-            return [];
-        }
-
-        return JSON.parse(savedCart);
-
-    } catch (error) {
-        console.error(
-            "Failed to load cart:",
-            error
-        );
-
-        return [];
-    }
+    const items = readJSON(CART_KEY, []);
+    return Array.isArray(items) ? items : [];
 }
 
-
-// =========================================
-// Save Cart to localStorage
-// =========================================
-
-function saveCart(items) {
-    try {
-        localStorage.setItem(
-            "cart",
-            JSON.stringify(items)
-        );
-
-    } catch (error) {
-        console.error(
-            "Failed to save cart:",
-            error
-        );
-    }
+// Keep only what the cart needs, so localStorage stays small.
+function toCartItem(product, quantity) {
+    return {
+        id: product.id,
+        title: product.title,
+        price: product.price,
+        thumbnail: product.thumbnail,
+        category: product.category,
+        brand: product.brand || "",
+        stock: product.stock ?? 99,
+        discountPercentage: product.discountPercentage || 0,
+        quantity,
+    };
 }
 
-
-// =========================================
-// Initial State
-// =========================================
-
-const initialState = {
-    items: loadCart(),
-};
-
-
-// =========================================
-// Cart Slice
-// =========================================
+function maxFor(item) {
+    return Math.max(1, Math.min(item.stock ?? 99, 99));
+}
 
 const cartSlice = createSlice({
     name: "cart",
 
-    initialState,
+    initialState: {
+        items: loadCart(),
+        promoCode: readJSON(PROMO_KEY, "") || "",
+    },
 
     reducers: {
-
-        // =====================================
-        // Add To Cart
-        // =====================================
-
         addToCart: (state, action) => {
+            const product = action.payload;
+            const quantity = product.quantity || 1;
 
-            const product =
-                action.payload;
+            const existing = state.items.find((item) => item.id === product.id);
 
-            const existingItem =
-                state.items.find(
-                    (item) =>
-                        item.id ===
-                        product.id
-                );
-
-
-            if (existingItem) {
-
-                existingItem.quantity +=
-                    product.quantity || 1;
-
+            if (existing) {
+                existing.quantity = Math.min(existing.quantity + quantity, maxFor(existing));
             } else {
-
-                state.items.push({
-                    ...product,
-                    quantity:
-                        product.quantity || 1,
-                });
-
+                const item = toCartItem(product, quantity);
+                item.quantity = Math.min(item.quantity, maxFor(item));
+                state.items.push(item);
             }
 
-
-            saveCart(state.items);
+            writeJSON(CART_KEY, state.items);
         },
 
-
-        // =====================================
-        // Increase Quantity
-        // =====================================
-
-        increaseQuantity: (
-            state,
-            action
-        ) => {
-
-            const item =
-                state.items.find(
-                    (product) =>
-                        product.id ===
-                        action.payload
-                );
-
-
-            if (item) {
-
+        increaseQuantity: (state, action) => {
+            const item = state.items.find((product) => product.id === action.payload);
+            if (item && item.quantity < maxFor(item)) {
                 item.quantity += 1;
-
             }
-
-
-            saveCart(state.items);
+            writeJSON(CART_KEY, state.items);
         },
 
-
-        // =====================================
-        // Decrease Quantity
-        // =====================================
-
-        decreaseQuantity: (
-            state,
-            action
-        ) => {
-
-            const item =
-                state.items.find(
-                    (product) =>
-                        product.id ===
-                        action.payload
-                );
-
-
-            if (
-                item &&
-                item.quantity > 1
-            ) {
-
+        decreaseQuantity: (state, action) => {
+            const item = state.items.find((product) => product.id === action.payload);
+            if (item && item.quantity > 1) {
                 item.quantity -= 1;
-
             }
-
-
-            saveCart(state.items);
+            writeJSON(CART_KEY, state.items);
         },
 
-
-        // =====================================
-        // Remove From Cart
-        // =====================================
-
-        removeFromCart: (
-            state,
-            action
-        ) => {
-
-            state.items =
-                state.items.filter(
-                    (product) =>
-                        product.id !==
-                        action.payload
-                );
-
-
-            saveCart(state.items);
+        removeFromCart: (state, action) => {
+            state.items = state.items.filter((product) => product.id !== action.payload);
+            writeJSON(CART_KEY, state.items);
         },
-
-
-        // =====================================
-        // Clear Cart
-        // =====================================
 
         clearCart: (state) => {
-
             state.items = [];
-
-            saveCart(state.items);
+            state.promoCode = "";
+            writeJSON(CART_KEY, state.items);
+            writeJSON(PROMO_KEY, "");
         },
 
+        applyPromo: (state, action) => {
+            state.promoCode = action.payload;
+            writeJSON(PROMO_KEY, action.payload);
+        },
+
+        dropPromo: (state) => {
+            state.promoCode = "";
+            writeJSON(PROMO_KEY, "");
+        },
     },
 });
-
-
-// =========================================
-// Export Actions
-// =========================================
 
 export const {
     addToCart,
@@ -209,11 +100,12 @@ export const {
     decreaseQuantity,
     removeFromCart,
     clearCart,
+    applyPromo,
+    dropPromo,
 } = cartSlice.actions;
 
-
-// =========================================
-// Export Reducer
-// =========================================
+export function getCartMax(item) {
+    return maxFor(item);
+}
 
 export default cartSlice.reducer;

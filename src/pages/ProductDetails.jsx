@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import toast from "react-hot-toast";
 import {
-    FaChevronRight,
     FaHeart,
+    FaRegHeart,
     FaMinus,
     FaPlus,
     FaStar,
@@ -10,585 +12,458 @@ import {
     FaUndo,
     FaShieldAlt,
     FaCheckCircle,
+    FaShareAlt,
+    FaShoppingCart,
+    FaBolt,
 } from "react-icons/fa";
 
-import {
-    Link,
-    useNavigate,
-    useParams,
-} from "react-router-dom";
-
-import { useDispatch } from "react-redux";
-
-import toast, {
-    Toaster,
-} from "react-hot-toast";
-
-import { fetchProductById } from "../services/productServices";
-
+import { fetchProductById, fetchProductsByCategory } from "../services/productServices";
 import { addToCart } from "../store/cartSlice";
+import { toggleWishlist } from "../store/wishlistSlice";
+import { formatCategory, formatDate, formatPrice, originalPrice } from "../utils/format";
+
+import PageHeader from "../components/PageHeader";
+import ProductCard from "../components/ProductCard";
+import ErrorState from "../components/ErrorState";
+import NotFound from "./NotFound";
 
 import "../styles/ProductDetails.scss";
 
+function Stars({ value }) {
+    return (
+        <span className="stars" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((star) => (
+                <FaStar key={star} className={star <= Math.round(value) ? "filled" : ""} />
+            ))}
+        </span>
+    );
+}
+
+function DetailsSkeleton() {
+    return (
+        <main className="product-details-page" aria-busy="true">
+            <div className="product-details">
+                <div className="skeleton details-skeleton-image" />
+                <div className="product-info">
+                    <div className="skeleton skeleton-line" style={{ width: "30%", height: 14 }} />
+                    <div className="skeleton skeleton-line" style={{ width: "80%", height: 36, marginTop: 16 }} />
+                    <div className="skeleton skeleton-line" style={{ width: "40%", height: 18, marginTop: 16 }} />
+                    <div className="skeleton skeleton-line" style={{ width: "35%", height: 40, marginTop: 24 }} />
+                    <div className="skeleton skeleton-line" style={{ width: "100%", height: 80, marginTop: 24 }} />
+                    <div className="skeleton skeleton-line" style={{ width: "100%", height: 52, marginTop: 24 }} />
+                </div>
+            </div>
+        </main>
+    );
+}
+
 export default function ProductDetails() {
     const { id } = useParams();
-
     const navigate = useNavigate();
-
     const dispatch = useDispatch();
 
-    const [product, setProduct] = useState(null);
+    const [result, setResult] = useState({ id: null, product: null, error: null, notFound: false });
+    const [activeImage, setActiveImage] = useState("");
+    const [quantity, setQuantity] = useState(1);
+    const [tab, setTab] = useState("description");
+    const [related, setRelated] = useState([]);
+    const [attempt, setAttempt] = useState(0);
 
-    const [activeImage, setActiveImage] =
-        useState("");
+    const product = result.id === id ? result.product : null;
+    const isLoading = result.id !== id;
 
-    const [quantity, setQuantity] =
-        useState(1);
-
-    const [isLoading, setIsLoading] =
-        useState(true);
-
-    const [error, setError] =
-        useState(null);
-
-    // =========================================
-    // Get Product
-    // =========================================
+    const isInWishlist = useSelector((state) =>
+        state.wishlist.items.some((item) => String(item.id) === String(id))
+    );
+    const inCart = useSelector(
+        (state) => state.cart.items.find((item) => String(item.id) === String(id))?.quantity || 0
+    );
 
     useEffect(() => {
-        async function getProduct() {
-            try {
-                setIsLoading(true);
-                setError(null);
+        let active = true;
 
-                const data =
-                    await fetchProductById(id);
-
-                setProduct(data);
-
-                if (data.images?.length) {
-                    setActiveImage(
-                        data.images[0]
-                    );
-                } else {
-                    setActiveImage(
-                        data.thumbnail
-                    );
-                }
-
+        fetchProductById(id)
+            .then((data) => {
+                if (!active) return;
+                setResult({ id, product: data, error: null, notFound: false });
+                setActiveImage(data.images?.[0] || data.thumbnail);
                 setQuantity(1);
-            } catch (error) {
-                setError(
-                    "Failed to load product."
-                );
-            } finally {
-                setIsLoading(false);
-            }
+                setTab("description");
+                document.title = `${data.title} — ShopStream`;
+            })
+            .catch((error) => {
+                if (!active) return;
+                setResult({
+                    id,
+                    product: null,
+                    notFound: error.response?.status === 404 || error.response?.status === 400,
+                    error: "We couldn't load this product. Please check your connection and try again.",
+                });
+            });
+
+        return () => {
+            active = false;
+            document.title = "ShopStream — Modern Electronics Store";
+        };
+    }, [id, attempt]);
+
+    useEffect(() => {
+        if (!product?.category) return;
+        let active = true;
+
+        fetchProductsByCategory(product.category)
+            .then((data) => {
+                if (active) {
+                    setRelated((data.products || []).filter((item) => item.id !== product.id).slice(0, 4));
+                }
+            })
+            .catch(() => active && setRelated([]));
+
+        return () => {
+            active = false;
+        };
+    }, [product]);
+
+    const images = useMemo(
+        () => (product?.images?.length ? product.images : product ? [product.thumbnail] : []),
+        [product]
+    );
+
+    if (isLoading) return <DetailsSkeleton />;
+
+    if (result.notFound) return <NotFound />;
+
+    if (result.error || !product) {
+        return (
+            <main className="product-details-page">
+                <ErrorState message={result.error} onRetry={() => {
+                    setResult({ id: null, product: null, error: null, notFound: false });
+                    setAttempt((value) => value + 1);
+                }} />
+            </main>
+        );
+    }
+
+    const before = originalPrice(product);
+    const stock = product.stock ?? 0;
+    const maxQty = Math.max(0, Math.min(stock, 99) - inCart);
+    const outOfStock = stock <= 0;
+    const lowStock = stock > 0 && stock <= 10;
+
+    function changeQuantity(delta) {
+        setQuantity((current) => Math.min(Math.max(1, current + delta), Math.max(1, maxQty)));
+    }
+
+    function handleAddToCart(goToCart = false) {
+        if (maxQty <= 0) {
+            toast.error("You already have the maximum available quantity in your cart.");
+            return;
         }
 
-        getProduct();
-    }, [id]);
+        dispatch(addToCart({ ...product, quantity: Math.min(quantity, maxQty) }));
 
-    // =========================================
-    // Quantity
-    // =========================================
+        setQuantity(1);
 
-    function increaseQuantity() {
-        setQuantity(
-            (current) => current + 1
-        );
-    }
-
-    function decreaseQuantity() {
-        setQuantity(
-            (current) =>
-                current > 1
-                    ? current - 1
-                    : 1
-        );
-    }
-
-    // =========================================
-    // Add To Cart
-    // =========================================
-
-    function handleAddToCart() {
-        dispatch(
-            addToCart({
-                ...product,
-                quantity,
-            })
-        );
-
-        toast.success(
-            `${product.title} added to cart!`,
-            {
-                duration: 2500,
-                position: "top-right",
-            }
-        );
-    }
-
-    // =========================================
-    // Buy Now
-    // =========================================
-
-    function handleBuyNow() {
-        dispatch(
-            addToCart({
-                ...product,
-                quantity,
-            })
-        );
-
-        toast.success(
-            "Product added! Opening your cart...",
-            {
-                duration: 1200,
-                position: "top-right",
-            }
-        );
-
-        setTimeout(() => {
+        if (goToCart) {
             navigate("/cart");
-        }, 500);
+        } else {
+            toast.success(`${product.title} added to cart`, { id: `cart-${product.id}` });
+        }
     }
 
-    // =========================================
-    // Loading
-    // =========================================
-
-    if (isLoading) {
-        return (
-            <>
-                <Toaster />
-
-                <div className="container py-5">
-                    <h2>
-                        Loading product...
-                    </h2>
-                </div>
-            </>
-        );
+    function handleWishlist() {
+        dispatch(toggleWishlist(product));
+        toast.success(isInWishlist ? "Removed from your wishlist" : "Saved to your wishlist", {
+            id: `wish-${product.id}`,
+            icon: isInWishlist ? "💔" : "❤️",
+        });
     }
 
-    // =========================================
-    // Error
-    // =========================================
-
-    if (error) {
-        return (
-            <>
-                <Toaster />
-
-                <div className="container py-5">
-                    <h2>{error}</h2>
-                </div>
-            </>
-        );
+    async function handleShare() {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            toast.success("Link copied to clipboard");
+        } catch {
+            toast.error("Couldn't copy the link");
+        }
     }
 
-    // =========================================
-    // No Product
-    // =========================================
+    const reviews = product.reviews || [];
 
-    if (!product) {
-        return null;
-    }
-
-    const productImages =
-        product.images?.length
-            ? product.images
-            : [product.thumbnail];
-
-    const discountedPrice = (
-        product.price *
-        (1 -
-            product.discountPercentage / 100)
-    ).toFixed(2);
+    const specs = [
+        ["Brand", product.brand],
+        ["Category", formatCategory(product.category)],
+        ["SKU", product.sku],
+        ["Weight", product.weight ? `${product.weight} g` : null],
+        [
+            "Dimensions",
+            product.dimensions
+                ? `${product.dimensions.width} × ${product.dimensions.height} × ${product.dimensions.depth} cm`
+                : null,
+        ],
+        ["Warranty", product.warrantyInformation],
+        ["Shipping", product.shippingInformation],
+        ["Returns", product.returnPolicy],
+        ["Minimum order", product.minimumOrderQuantity ? `${product.minimumOrderQuantity} unit(s)` : null],
+    ].filter(([, value]) => value);
 
     return (
-        <>
-            <Toaster
-                toastOptions={{
-                    style: {
-                        borderRadius: "10px",
-                        background: "#ffffff",
-                        color: "#252940",
-                        fontSize: "14px",
-                        fontWeight: "500",
-                        boxShadow:
-                            "0 10px 30px rgba(0, 0, 0, 0.12)",
-                    },
-
-                    success: {
-                        iconTheme: {
-                            primary: "#20a36a",
-                            secondary: "#ffffff",
-                        },
-                    },
-                }}
+        <main className="product-details-page">
+            <PageHeader
+                crumbs={[
+                    { label: "Products", to: "/products" },
+                    { label: formatCategory(product.category), to: `/products?category=${product.category}` },
+                    { label: product.title },
+                ]}
+                title=""
             />
 
-            <main className="product-details-page">
+            <section className="product-details">
+                <div className="product-gallery">
+                    <div className="product-main-image">
+                        {before && (
+                            <span className="details-discount">-{Math.round(product.discountPercentage)}%</span>
+                        )}
+                        <img src={activeImage || product.thumbnail} alt={product.title} />
+                    </div>
 
-                {/* Breadcrumb */}
-
-                <div className="product-breadcrumb">
-
-                    <Link to="/">
-                        Home
-                    </Link>
-
-                    <FaChevronRight />
-
-                    <Link to="/products">
-                        Products
-                    </Link>
-
-                    <FaChevronRight />
-
-                    <span>
-                        {product.title}
-                    </span>
-
+                    {images.length > 1 && (
+                        <div className="product-thumbnails">
+                            {images.map((image, index) => (
+                                <button
+                                    type="button"
+                                    key={image}
+                                    className={`thumbnail-button ${activeImage === image ? "active" : ""}`}
+                                    onClick={() => setActiveImage(image)}
+                                    aria-label={`View image ${index + 1}`}
+                                >
+                                    <img src={image} alt="" loading="lazy" />
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
-                {/* Main Product Section */}
-
-                <section className="product-details">
-
-                    {/* Product Gallery */}
-
-                    <div className="product-gallery">
-
-                        <div className="product-thumbnails">
-
-                            {productImages.map(
-                                (image, index) => (
-                                    <button
-                                        type="button"
-                                        key={image}
-                                        className={`thumbnail-button ${
-                                            activeImage ===
-                                            image
-                                                ? "active"
-                                                : ""
-                                        }`}
-                                        onClick={() =>
-                                            setActiveImage(
-                                                image
-                                            )
-                                        }
-                                        aria-label={`View product image ${
-                                            index +
-                                            1
-                                        }`}
-                                    >
-                                        <img
-                                            src={image}
-                                            alt={`${product.title} ${
-                                                index +
-                                                1
-                                            }`}
-                                        />
-                                    </button>
-                                )
-                            )}
-
-                        </div>
-
-                        <div className="product-main-image">
-
-                            <img
-                                src={
-                                    activeImage ||
-                                    product.thumbnail
-                                }
-                                alt={
-                                    product.title
-                                }
-                            />
-
-                            <button
-                                type="button"
-                                className="details-wishlist"
-                                aria-label="Add to wishlist"
-                            >
-                                <FaHeart />
-                            </button>
-
-                        </div>
-
+                <div className="product-info">
+                    <div className="product-info-top">
+                        <Link to={`/products?category=${product.category}`} className="product-category">
+                            {formatCategory(product.category)}
+                        </Link>
+                        {product.brand && <span className="product-brand-tag">{product.brand}</span>}
                     </div>
 
-                    {/* Product Information */}
+                    <h1>{product.title}</h1>
 
-                    <div className="product-info">
+                    <div className="product-rating">
+                        <Stars value={product.rating} />
+                        <strong>{Number(product.rating).toFixed(1)}</strong>
+                        <button type="button" className="link-btn" onClick={() => setTab("reviews")}>
+                            {reviews.length} {reviews.length === 1 ? "review" : "reviews"}
+                        </button>
+                    </div>
 
-                        <span className="product-badge">
-                            NEW ARRIVAL
-                        </span>
-
-                        <span className="product-category">
-                            {product.category}
-                        </span>
-
-                        <h1>
-                            {product.title}
-                        </h1>
-
-                        {/* Rating */}
-
-                        <div className="product-rating">
-
-                            <div className="stars">
-
-                                {[1, 2, 3, 4, 5].map(
-                                    (star) => (
-                                        <FaStar
-                                            key={star}
-                                            className={
-                                                star <=
-                                                Math.round(
-                                                    product.rating
-                                                )
-                                                    ? "filled"
-                                                    : ""
-                                            }
-                                        />
-                                    )
-                                )}
-
-                            </div>
-
-                            <span>
-                                {product.rating}
+                    <div className="product-price-box">
+                        <span className="product-price">{formatPrice(product.price)}</span>
+                        {before && <span className="old-price">{formatPrice(before)}</span>}
+                        {before && (
+                            <span className="discount">
+                                Save {formatPrice(before - product.price)}
                             </span>
+                        )}
+                    </div>
 
-                            <span className="review-count">
-                                (
-                                {product.reviews
-                                    ?.length ||
-                                    0}{" "}
-                                reviews)
-                            </span>
+                    <p className="product-description">{product.description}</p>
 
+                    <div className={`stock-status ${outOfStock ? "out" : lowStock ? "low" : "in"}`}>
+                        <span className="stock-dot" />
+                        {outOfStock
+                            ? "Out of stock"
+                            : lowStock
+                                ? `Only ${stock} left — order soon`
+                                : `In stock (${stock} available)`}
+                    </div>
+
+                    <div className="purchase-row">
+                        <div className="quantity-control" aria-label="Quantity">
+                            <button
+                                type="button"
+                                onClick={() => changeQuantity(-1)}
+                                disabled={quantity <= 1}
+                                aria-label="Decrease quantity"
+                            >
+                                <FaMinus />
+                            </button>
+                            <span aria-live="polite">{quantity}</span>
+                            <button
+                                type="button"
+                                onClick={() => changeQuantity(1)}
+                                disabled={quantity >= maxQty}
+                                aria-label="Increase quantity"
+                            >
+                                <FaPlus />
+                            </button>
                         </div>
 
-                        {/* Price */}
+                        <button
+                            type="button"
+                            className="btn-primary-ss add-to-cart-btn"
+                            onClick={() => handleAddToCart(false)}
+                            disabled={outOfStock}
+                        >
+                            <FaShoppingCart />
+                            Add to cart
+                        </button>
 
-                        <div className="product-price-box">
+                        <button
+                            type="button"
+                            className={`icon-square ${isInWishlist ? "active" : ""}`}
+                            onClick={handleWishlist}
+                            aria-pressed={isInWishlist}
+                            aria-label={isInWishlist ? "Remove from wishlist" : "Add to wishlist"}
+                        >
+                            {isInWishlist ? <FaHeart /> : <FaRegHeart />}
+                        </button>
 
-                            <span className="product-price">
-                                $
-                                {
-                                    discountedPrice
-                                }
-                            </span>
+                        <button type="button" className="icon-square" onClick={handleShare} aria-label="Copy product link">
+                            <FaShareAlt />
+                        </button>
+                    </div>
 
-                            {product.discountPercentage >
-                                0 && (
-                                <span className="old-price">
-                                    $
-                                    {
-                                        product.price
-                                    }
-                                </span>
-                            )}
+                    <button
+                        type="button"
+                        className="btn-ghost-ss block buy-now-btn"
+                        onClick={() => handleAddToCart(true)}
+                        disabled={outOfStock}
+                    >
+                        <FaBolt />
+                        Buy now
+                    </button>
 
-                            {product.discountPercentage >
-                                0 && (
-                                <span className="discount">
-                                    {Math.round(
-                                        product.discountPercentage
-                                    )}
-                                    % OFF
-                                </span>
-                            )}
-
-                        </div>
-
-                        {/* Description */}
-
-                        <p className="product-description">
-                            {
-                                product.description
-                            }
+                    {inCart > 0 && (
+                        <p className="in-cart-note">
+                            <FaCheckCircle /> {inCart} already in your <Link to="/cart">cart</Link>
                         </p>
+                    )}
 
-                        {/* Availability */}
-
-                        <div className="product-meta">
-
-                            <span>
-                                Availability:
-                            </span>
-
-                            <strong>
-                                {product.stock >
-                                0
-                                    ? "In Stock"
-                                    : "Out of Stock"}
-                            </strong>
-
+                    <div className="product-benefits">
+                        <div className="benefit">
+                            <FaTruck />
+                            <div>
+                                <strong>Delivery</strong>
+                                <span>{product.shippingInformation || "Ships in 3–5 days"}</span>
+                            </div>
                         </div>
-
-                        {/* Quantity */}
-
-                        <div className="quantity-section">
-
-                            <span>
-                                Quantity
-                            </span>
-
-                            <div className="quantity-control">
-
-                                <button
-                                    type="button"
-                                    onClick={
-                                        decreaseQuantity
-                                    }
-                                    aria-label="Decrease quantity"
-                                >
-                                    <FaMinus />
-                                </button>
-
-                                <span>
-                                    {quantity}
-                                </span>
-
-                                <button
-                                    type="button"
-                                    onClick={
-                                        increaseQuantity
-                                    }
-                                    aria-label="Increase quantity"
-                                >
-                                    <FaPlus />
-                                </button>
-
+                        <div className="benefit">
+                            <FaUndo />
+                            <div>
+                                <strong>Returns</strong>
+                                <span>{product.returnPolicy || "30-day returns"}</span>
                             </div>
-
                         </div>
-
-                        {/* Actions */}
-
-                        <div className="product-actions">
-
-                            <button
-                                type="button"
-                                className="add-to-cart-btn"
-                                onClick={
-                                    handleAddToCart
-                                }
-                                disabled={
-                                    product.stock <=
-                                    0
-                                }
-                            >
-                                Add to Cart
-                            </button>
-
-                            <button
-                                type="button"
-                                className="buy-now-btn"
-                                onClick={
-                                    handleBuyNow
-                                }
-                                disabled={
-                                    product.stock <=
-                                    0
-                                }
-                            >
-                                Buy Now
-                            </button>
-
+                        <div className="benefit">
+                            <FaShieldAlt />
+                            <div>
+                                <strong>Warranty</strong>
+                                <span>{product.warrantyInformation || "Manufacturer warranty"}</span>
+                            </div>
                         </div>
-
-                        {/* Benefits */}
-
-                        <div className="product-benefits">
-
-                            <div className="benefit">
-
-                                <FaShieldAlt />
-
-                                <div>
-                                    <strong>
-                                        Warranty
-                                    </strong>
-
-                                    <span>
-                                        {
-                                            product.warrantyInformation
-                                        }
-                                    </span>
-                                </div>
-
-                            </div>
-
-                            <div className="benefit">
-
-                                <FaTruck />
-
-                                <div>
-                                    <strong>
-                                        Delivery
-                                    </strong>
-
-                                    <span>
-                                        {
-                                            product.shippingInformation
-                                        }
-                                    </span>
-                                </div>
-
-                            </div>
-
-                            <div className="benefit">
-
-                                <FaUndo />
-
-                                <div>
-                                    <strong>
-                                        Returns
-                                    </strong>
-
-                                    <span>
-                                        {
-                                            product.returnPolicy
-                                        }
-                                    </span>
-                                </div>
-
-                            </div>
-
-                            <div className="benefit">
-
-                                <FaCheckCircle />
-
-                                <div>
-                                    <strong>
-                                        Availability
-                                    </strong>
-
-                                    <span>
-                                        {
-                                            product.availabilityStatus
-                                        }
-                                    </span>
-                                </div>
-
-                            </div>
-
-                        </div>
-
                     </div>
+                </div>
+            </section>
 
+            <section className="details-tabs">
+                <div className="details-tab-list" role="tablist">
+                    {[
+                        ["description", "Description"],
+                        ["specs", "Specifications"],
+                        ["reviews", `Reviews (${reviews.length})`],
+                    ].map(([key, label]) => (
+                        <button
+                            key={key}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === key}
+                            className={tab === key ? "active" : ""}
+                            onClick={() => setTab(key)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="details-tab-panel" role="tabpanel">
+                    {tab === "description" && (
+                        <div className="tab-description">
+                            <p>{product.description}</p>
+                            {product.tags?.length > 0 && (
+                                <div className="tag-list">
+                                    {product.tags.map((tagName) => (
+                                        <span key={tagName}>#{tagName}</span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {tab === "specs" && (
+                        <dl className="spec-table">
+                            {specs.map(([label, value]) => (
+                                <div key={label}>
+                                    <dt>{label}</dt>
+                                    <dd>{value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    )}
+
+                    {tab === "reviews" && (
+                        <div className="reviews">
+                            {reviews.length === 0 ? (
+                                <p className="muted">No reviews yet.</p>
+                            ) : (
+                                <>
+                                    <div className="reviews-summary">
+                                        <strong>{Number(product.rating).toFixed(1)}</strong>
+                                        <div>
+                                            <Stars value={product.rating} />
+                                            <span>Based on {reviews.length} reviews</span>
+                                        </div>
+                                    </div>
+                                    {reviews.map((review, index) => (
+                                        <article className="review" key={`${review.reviewerName}-${index}`}>
+                                            <div className="review-avatar" aria-hidden="true">
+                                                {review.reviewerName?.[0] || "?"}
+                                            </div>
+                                            <div>
+                                                <div className="review-head">
+                                                    <strong>{review.reviewerName}</strong>
+                                                    <span>{formatDate(review.date)}</span>
+                                                </div>
+                                                <Stars value={review.rating} />
+                                                <p>{review.comment}</p>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </section>
+
+            {related.length > 0 && (
+                <section className="related-products">
+                    <div className="section-heading-inline">
+                        <h2>You may also like</h2>
+                        <Link to={`/products?category=${product.category}`}>See more in {formatCategory(product.category)}</Link>
+                    </div>
+                    <div className="related-grid">
+                        {related.map((item) => (
+                            <ProductCard key={item.id} product={item} />
+                        ))}
+                    </div>
                 </section>
-
-            </main>
-        </>
+            )}
+        </main>
     );
 }

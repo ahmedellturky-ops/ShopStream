@@ -1,16 +1,56 @@
-# React + Vite
+# ShopStream — Modern Electronics Store
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A responsive e-commerce storefront built with **React 19**, **Redux Toolkit** and **React Router 7**.
+Product data comes from the public [DummyJSON](https://dummyjson.com) API. Everything else (accounts, cart,
+orders, wishlist, preferences) runs in the browser and is saved to `localStorage`, so no backend is needed.
 
-Currently, two official plugins are available:
+**Live demo:** https://shop-stream-gamma.vercel.app/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Catalog:** search, category, price, rating and brand filters, six sort options, pagination, skeleton loaders
+- **Product page:** image gallery, stock status, quantity limits, reviews, specs, related products, share link
+- **Cart:** quantity controls, promo codes (`STREAM10`, `WELCOME20`), free-shipping progress, undo remove, save for later
+- **Checkout:** Formik + Yup validation (Luhn check on the card number, expiry date check), delivery options, card or cash on delivery
+- **Orders:** order confirmation, order history with status filters, tracking timeline, cancel and buy again
+- **Accounts:** sign up and sign in, protected routes, editable profile, wishlist
+- **Admin dashboard:** products, users and carts views (admin accounts only)
+- **Extras:** light and dark mode, deals of the day with a live countdown, About, Contact, FAQ, Privacy and Terms pages,
+  code-split routes, fully responsive layout
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Demo accounts
 
-## Expanding the ESLint configuration
+| Role     | Email                   | Password |
+| -------- | ----------------------- | -------- |
+| Admin    | admin@shopstream.com    | Admin123 |
+| Customer | customer@shopstream.com | User123  |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Test card for checkout: `4242 4242 4242 4242` with any future expiry date and any 3-digit CVV.
+No real payments are processed.
+
+## Tech stack
+
+React · Redux Toolkit · React Router · Axios · Formik · Yup · Swiper · react-hot-toast · Bootstrap · SCSS · Vite
+
+## Getting started
+
+```bash
+npm install
+npm run dev      # start the dev server
+npm run build    # production build into dist/
+npm run lint     # run ESLint
+```
+
+## Project structure
+
+```
+src/
+├── components/   # UI building blocks (Navbar, ProductCard, Hero, admin layout…)
+├── context/      # Theme (light / dark) provider
+├── hooks/        # useCatalog, useCountdown
+├── pages/        # Route pages (Products, Cart, Checkout, Orders, Profile, admin…)
+├── services/     # Axios instance + cached DummyJSON calls
+├── store/        # Redux slices: auth, cart, wishlist, products, orders
+├── styles/       # SCSS per page + shared theme tokens
+└── utils/        # pricing, formatting, storage and user helpers
+```

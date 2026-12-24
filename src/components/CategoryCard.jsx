@@ -1,13 +1,21 @@
-import "../styles/CategoryCard.scss";
+import { Link } from "react-router-dom";
+import { FaArrowRight } from "react-icons/fa";
 
-export default function CategoryCard({ image, name }) {
+export default function CategoryCard({ image, name, description, slug }) {
     return (
-        <div className="category-card">
-            <img src={image} alt={name} />
+        <Link to={`/products?category=${slug}`} className="category-card">
+            <img src={image} alt="" loading="lazy" />
 
-            <div className="category-name">
-                {name}
+            <div className="category-overlay">
+                <div>
+                    <h3>{name}</h3>
+                    <p>{description}</p>
+                </div>
+
+                <span className="category-arrow" aria-hidden="true">
+                    <FaArrowRight />
+                </span>
             </div>
-        </div>
+        </Link>
     );
 }
